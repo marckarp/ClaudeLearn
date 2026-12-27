@@ -9,6 +9,21 @@ doesn't make sense, pause and ask. You get a new video about just that part, the
 
 ![ClaudeLearn playing a video about why the sky is blue, with your videos on the left and the script on the right](assets/app.png)
 
+## Get started
+
+**[Download ClaudeLearn for Mac](https://github.com/marckarp/ClaudeLearn/releases/latest/download/ClaudeLearn.dmg)**
+(Apple chip, macOS 15 or later)
+
+1. Open the DMG and drag **ClaudeLearn** into **Applications**.
+2. Open it. Your Mac blocks it the first time, because the app isn't registered with Apple.
+3. Go to **System Settings → Privacy & Security**, click **Open Anyway**, then open it again.
+
+Try the built-in demo without a key. To make your own videos, paste an [Anthropic API key](https://platform.claude.com/settings/keys) on the home
+screen. Press **⌘,** and click **Test key and model** to check it.
+
+To use the terminal beside the video, install [Claude Code](https://code.claude.com/docs) and sign in. It uses your own
+Claude Code account; making videos uses the API key.
+
 ## What you can do
 
 - **Ask about anything**, from "How do vaccines work?" to "How does a GPU run an LLM?"
@@ -47,21 +62,6 @@ Claude Code reads what it needs, chooses what matters and sends it to ClaudeLear
 to your conversation. You can pause it and ask follow-ups like any other video.
 
 ![Claude Code explaining a file on the right, with a video about it on the left](assets/claude-code.png)
-
-## Get started
-
-**[Download ClaudeLearn for Mac](https://github.com/marckarp/ClaudeLearn/releases/latest/download/ClaudeLearn.dmg)**
-(Apple chip, macOS 15 or later)
-
-1. Open the DMG and drag **ClaudeLearn** into **Applications**.
-2. Open it. Your Mac blocks it the first time, because the app isn't registered with Apple.
-3. Go to **System Settings → Privacy & Security**, click **Open Anyway**, then open it again.
-
-Try the built-in demo without a key. To make your own videos, paste an [Anthropic API key](https://platform.claude.com/settings/keys) on the home
-screen. Press **⌘,** and click **Test key and model** to check it.
-
-To use the terminal beside the video, install [Claude Code](https://code.claude.com/docs) and sign in. It uses your own
-Claude Code account; making videos uses the API key.
 
 ## Models
 
