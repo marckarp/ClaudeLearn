@@ -27,16 +27,12 @@ doesn't make sense, pause and ask. You get a new video about just that part, the
 
 ## Get started
 
-You need a Mac with an Apple chip, macOS 15 or later, and Apple's Command Line Tools with Swift 6.2 or later
-(`xcode-select --install`).
+**[Download ClaudeLearn for Mac](https://github.com/marckarp/ClaudeLearn/releases/latest/download/ClaudeLearn.dmg)**
+(Apple chip, macOS 15 or later)
 
-```sh
-git clone https://github.com/marckarp/ClaudeLearn.git
-cd ClaudeLearn
-./scripts/build.sh
-```
-
-Then double-click **ClaudeLearn** in the `dist` folder.
+1. Open the DMG and drag **ClaudeLearn** into **Applications**.
+2. Open it. Your Mac blocks it the first time, because the app isn't registered with Apple.
+3. Go to **System Settings → Privacy & Security**, click **Open Anyway**, then open it again.
 
 Try the built-in demo without a key. To make your own videos, paste an [Anthropic API key](https://platform.claude.com/settings/keys) on the home
 screen. Press **⌘,** and click **Test key and model** to check it.
@@ -73,7 +69,19 @@ to a built-in Mac voice in Settings. Other languages use the Mac voice.
 | ⌘1 ⌘2 ⌘3 | Show the video, both, or only Claude |
 | ⇧⌘N / ⌘N | New video / new window |
 
-## For developers
+## Build it yourself
+
+You need Apple's Command Line Tools with Swift 6.2 or later (`xcode-select --install`).
+
+```sh
+git clone https://github.com/marckarp/ClaudeLearn.git
+cd ClaudeLearn
+./scripts/build.sh
+```
+
+Then double-click **ClaudeLearn** in the `dist` folder.
+
+Other commands:
 
 - Make a DMG to share: `./scripts/make-dmg.sh`
 - Run the checks: `swift run selfcheck logic` and `swift run selfcheck visual <folder>`
