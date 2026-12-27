@@ -866,6 +866,89 @@ final class FakeVoice: LocalVoice, @unchecked Sendable {
     try await shot("follow-up", 1120, 860)
 }
 
+let demoInbox = FileManager.default.temporaryDirectory.appendingPathComponent("learn-demo-inbox")
+
+/// `learn-video` for the picture below, kept away from the real app's requests.
+func takeRequest() throws {
+    let request = try VideoCommand.parse(Array(CommandLine.arguments.dropFirst(2)), window: "demo") {
+        String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+    }
+    try VideoInbox.send(request, to: demoInbox)
+    print("ClaudeLearn is making a \(request.short ? "short" : "full") video: \(request.question)")
+    exit(0)
+}
+
+/// The README picture of Claude Code asking for a video. Runs the real Claude Code in <project>; the video is a prepared one.
+/// Cut the top of the terminal out of the picture before sharing it: it can show your account and company messages.
+@MainActor func claudeCode() async throws {
+    print("Claude Code picture")
+    let out = URL(fileURLWithPath: CommandLine.arguments[2]), project = CommandLine.arguments[3]
+    _ = VideoInbox.take(from: demoInbox)
+    let store = LessonStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    var parser = LessonParser(), scenes: [LessonScene] = []
+    for case .scene(let scene) in parser.feed("""
+    <lesson title="Which recipe gets dropped?"><scene><title>Which recipe gets dropped?</title>
+    <beat>This cache holds three recipes, in the order they were last used.</beat>
+    <beat>Open pasta, and it moves to the front.</beat>
+    <beat>Now add soup. The cache is full, so tacos, the one unused for longest, gets dropped.</beat>
+    <visual><svg viewBox="0 0 1280 720"><text x="640" y="95" font-size="44" font-weight="700" text-anchor="middle">Which recipe gets dropped?</text>
+    <text data-beat="1" x="70" y="256" font-size="30" style="fill:var(--muted)">Start</text><g data-beat="1"><rect x="290" y="200" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--line)" stroke-width="4"/><text x="400" y="256" font-size="32" text-anchor="middle">Curry</text></g>
+    <g data-beat="1"><rect x="535" y="200" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--line)" stroke-width="4"/><text x="645" y="256" font-size="32" text-anchor="middle">Pasta</text></g>
+    <g data-beat="1"><rect x="780" y="200" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--line)" stroke-width="4"/><text x="890" y="256" font-size="32" text-anchor="middle">Tacos</text></g>
+    <text data-beat="2" x="70" y="406" font-size="30" style="fill:var(--muted)">Open pasta</text><g data-beat="2"><rect x="290" y="350" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--green)" stroke-width="4"/><text x="400" y="406" font-size="32" text-anchor="middle">Pasta</text></g>
+    <g data-beat="2"><rect x="535" y="350" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--line)" stroke-width="4"/><text x="645" y="406" font-size="32" text-anchor="middle">Curry</text></g>
+    <g data-beat="2"><rect x="780" y="350" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--line)" stroke-width="4"/><text x="890" y="406" font-size="32" text-anchor="middle">Tacos</text></g>
+    <text data-beat="3" x="70" y="556" font-size="30" style="fill:var(--muted)">Add soup</text><g data-beat="3"><rect x="290" y="500" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--green)" stroke-width="4"/><text x="400" y="556" font-size="32" text-anchor="middle">Soup</text></g>
+    <g data-beat="3"><rect x="535" y="500" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--line)" stroke-width="4"/><text x="645" y="556" font-size="32" text-anchor="middle">Pasta</text></g>
+    <g data-beat="3"><rect x="780" y="500" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--line)" stroke-width="4"/><text x="890" y="556" font-size="32" text-anchor="middle">Curry</text></g>
+    <g data-beat="3" opacity="0.75"><rect x="1030" y="500" width="220" height="90" rx="18" style="fill:var(--panel);stroke:var(--rose)" stroke-width="4"/><text x="1140" y="556" font-size="32" text-anchor="middle">Tacos</text></g>
+    <text data-beat="3" x="1140" y="635" font-size="28" text-anchor="middle" style="fill:var(--rose)">dropped</text><text x="400" y="175" font-size="26" text-anchor="middle" style="fill:var(--muted)">used last</text><text x="890" y="175" font-size="26" text-anchor="middle" style="fill:var(--muted)">next to go</text>
+    </svg></visual></scene></lesson>
+    """) { scenes.append(scene) }
+    let voice = FakeNarrator(), app = AppModel(store: store, narrator: voice, key: "sk-fake"), player = app.player!
+    UserDefaults.standard.set([project], forKey: "terminalFolders")
+    UserDefaults.standard.set("terminal", forKey: "sideTab"); UserDefaults.standard.set(true, forKey: "showClaude")
+    UserDefaults.standard.set(600.0, forKey: "sideWidth"); UserDefaults.standard.set(1.0, forKey: "speed")
+    defer { for k in ["terminalFolders", "sideWidth"] { UserDefaults.standard.removeObject(forKey: k) } }
+    let deck = TerminalDeck(standIn: #"export PATH="$LEARN_BIN:$PATH" CLAUDE_CODE_HIDE_ACCOUNT_INFO=1 DISABLE_AUTOUPDATER=1; exec claude --append-system-prompt "$LEARN_PROMPT" --allowedTools "Bash(learn-video *)" --strict-mcp-config --setting-sources project"#)
+    let host = NSHostingController(rootView: RootView(app: app, store: store, player: player, terminals: deck).frame(minWidth: PanelRoom.window, minHeight: 640))
+    let window = NSWindow(contentViewController: host)
+    window.title = "ClaudeLearn"
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.styleMask = [.titled, .resizable, .closable, .miniaturizable, .fullSizeContentView]
+    window.setFrame(NSRect(x: 40, y: 60, width: 1600, height: 860), display: true)
+    window.orderFrontRegardless()
+    defer { window.orderOut(nil); deck.current.stop() }
+    func shot(_ name: String) async throws {
+        let content = try await SCShareableContent.currentProcess
+        guard let mine = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else { check(false, "finds its window"); return }
+        let config = SCStreamConfiguration()
+        config.width = 3200; config.height = 1720; config.showsCursor = false; config.ignoreShadowsSingleWindow = true
+        try png(NSBitmapImageRep(cgImage: try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: mine), configuration: config)), out.appendingPathComponent(name + ".png"))
+    }
+    await settle(5000)
+    try await shot("cc-start")
+    deck.current.view.send(txt: "\u{1B}[B") // Trusts the sample folder, if asked. The first choice is No.
+    await settle(500)
+    deck.current.view.send(txt: "\r")
+    await settle(5000)
+    deck.current.view.send(txt: "Explain how cache.py picks what to drop, with a quick video")
+    await settle(600)
+    deck.current.view.send(txt: "\r")
+    var request: VideoRequest?
+    for _ in 0..<75 where request == nil { await settle(1000); request = VideoInbox.take(from: demoInbox).first }
+    check(request != nil, "Claude Code asked for a video: \(request?.question ?? "none")")
+    if let request {
+        let lesson = Lesson(title: "Which recipe gets dropped?", question: request.question, scenes: scenes, isComplete: true)
+        store.add(lesson); player.open(lesson.id)
+        await settle(7000)
+        for _ in 0..<2 { player.stepSentence(1); await settle(700) }
+        voice.onWord?((player.caption as NSString).range(of: "dropped"))
+        await settle(1500)
+    }
+    try await shot("claude-code")
+}
+
 @MainActor func shoot<V: View>(_ view: V, _ url: URL) async throws {
     let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820), styleMask: [.titled], backing: .buffered, defer: false)
@@ -890,6 +973,8 @@ Task { @MainActor in
         case "timeline": try await timeline()
         case "fit": try await fit()
         case "screenshots": try await screenshots()
+        case "video": try takeRequest()
+        case "claude-code": try await claudeCode()
         case "window": try await fullWindow()
         case "terminal": try await terminalWindow()
         case "preview": try await preview()

@@ -36,6 +36,18 @@ where you paused.
 
 The drawings are made live, in step with the voice. They aren't AI-generated footage, so text and diagrams stay sharp.
 
+## Use it with Claude Code
+
+Claude Code runs in a terminal beside the video. Pick your project, work as usual, and ask for a video whenever something
+is hard to follow:
+
+> Explain how cache.py picks what to drop, with a quick video
+
+Claude Code reads what it needs, chooses what matters and sends it to ClaudeLearn, which makes the video and plays it next
+to your conversation. You can pause it and ask follow-ups like any other video.
+
+![Claude Code explaining a file on the right, with a video about it on the left](assets/claude-code.png)
+
 ## Get started
 
 **[Download ClaudeLearn for Mac](https://github.com/marckarp/ClaudeLearn/releases/latest/download/ClaudeLearn.dmg)**
