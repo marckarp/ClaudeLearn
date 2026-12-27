@@ -1,0 +1,84 @@
+<p align="center"><img src="assets/icon.png" width="128" alt="ClaudeLearn icon"></p>
+
+# ClaudeLearn
+
+**Learn anything with short, animated videos you can interrupt.**
+
+ClaudeLearn is a Mac app. Type a question and Claude makes a narrated, animated video that explains it. When something
+doesn't make sense, pause and ask. You get a new video about just that part, then go back to where you were.
+
+![A scene from the built-in demo, "Why is the sky blue?"](assets/scene.png)
+
+## What you can do
+
+- **Ask about anything**, from "How do vaccines work?" to "How does a GPU run an LLM?"
+- **Pause and ask a follow-up**. You can ask about a follow-up too, as deep as you like.
+- **Find your way back.** Follow-ups are nested under the video they came from.
+- **Learn from your Claude Code work.** Claude Code runs beside the video. Tell it "explain that with a video" and it
+  makes one from what you're working on.
+
+## How it works
+
+1. Claude plans the video, then writes the script and drawings for several scenes at once.
+2. The app starts playing as soon as the first scene is ready.
+3. It draws each scene in step with the voice. These are live drawings, not AI-generated footage, so text and diagrams
+   stay sharp.
+4. When you ask a follow-up, Claude is told where you paused, so it knows what "that" means.
+
+## Get started
+
+You need a Mac with an Apple chip, macOS 15 or later, and Apple's Command Line Tools with Swift 6.2 or later
+(`xcode-select --install`).
+
+```sh
+git clone https://github.com/marckarp/ClaudeLearn.git
+cd ClaudeLearn
+./scripts/build.sh
+```
+
+Then double-click **ClaudeLearn** in the `dist` folder.
+
+Try the built-in demo without a key. To make your own videos, paste an [Anthropic API key](https://platform.claude.com/settings/keys) on the home
+screen. Press **⌘,** and click **Test key and model** to check it.
+
+To use the terminal beside the video, install [Claude Code](https://code.claude.com/docs) and sign in. It uses your own
+Claude Code account; making videos uses the API key.
+
+## Models
+
+Videos are made with **Claude Opus 5.6** when you use an Anthropic key. You can pick another Claude model in Settings.
+
+**Using another server?** If your company or another service gives you access to Claude, enter its address along with your
+key. It needs to support Anthropic's Messages API (`/v1/messages`) and accept the key as a bearer token. The app then picks
+the newest Claude Opus on offer, or the model you choose.
+
+## Voices
+
+Kokoro is the default. It's free, runs on your Mac and speaks English. It downloads once (about 550 MB). You can switch
+to a built-in Mac voice in Settings. Other languages use the Mac voice.
+
+## Privacy
+
+- Your key is stored in your Mac's Keychain.
+- Videos are saved on your Mac, in `~/Library/Application Support/Learn`.
+- Your questions go to Anthropic, or to the server you entered. Speech is made on your Mac.
+
+## Shortcuts
+
+| Key | What it does |
+|---|---|
+| Space / Esc | Pause / resume |
+| ← → | Back or ahead one sentence |
+| ⌘[ | Back to the video you came from |
+| ⌘1 ⌘2 ⌘3 | Show the video, both, or only Claude |
+| ⇧⌘N / ⌘N | New video / new window |
+
+## For developers
+
+- Make a DMG to share: `./scripts/make-dmg.sh`
+- Run the checks: `swift run selfcheck logic` and `swift run selfcheck visual <folder>`
+
+---
+
+ClaudeLearn is an unofficial project. It is not made, endorsed or sponsored by Anthropic. Claude is a trademark of
+Anthropic.
