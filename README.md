@@ -7,7 +7,7 @@
 ClaudeLearn is a Mac app. Type a question and Claude makes a narrated, animated video that explains it. When something
 doesn't make sense, pause and ask. You get a new video about just that part, then go back to where you were.
 
-![A scene from the built-in demo, "Why is the sky blue?"](assets/scene.png)
+![ClaudeLearn playing a video about why the sky is blue, with your videos on the left and the script on the right](assets/app.png)
 
 ## What you can do
 
@@ -19,11 +19,22 @@ doesn't make sense, pause and ask. You get a new video about just that part, the
 
 ## How it works
 
-1. Claude plans the video, then writes the script and drawings for several scenes at once.
-2. The app starts playing as soon as the first scene is ready.
-3. It draws each scene in step with the voice. These are live drawings, not AI-generated footage, so text and diagrams
-   stay sharp.
-4. When you ask a follow-up, Claude is told where you paused, so it knows what "that" means.
+**1. Ask a question.** Claude plans the video, then writes the script and drawings for several scenes at once. It starts
+playing as soon as the first scene is ready.
+
+![The home screen, with a box to type a question](assets/ask.png)
+
+**2. Pause when you're lost.** Press Space or click **I'm confused**, then ask. Claude is told where you paused, so it
+knows what "that" means.
+
+![A paused video, with a box asking what didn't make sense](assets/pause.png)
+
+**3. Watch the answer, then go back.** You get a short video about just that part. **Back** returns you to the sentence
+where you paused.
+
+![A follow-up video about why the sky isn't violet](assets/follow-up.png)
+
+The drawings are made live, in step with the voice. They aren't AI-generated footage, so text and diagrams stay sharp.
 
 ## Get started
 
@@ -84,6 +95,7 @@ Then double-click **ClaudeLearn** in the `dist` folder.
 Other commands:
 
 - Make a DMG to share: `./scripts/make-dmg.sh`
+- Retake these pictures: `swift run selfcheck screenshots assets`
 - Run the checks: `swift run selfcheck logic` and `swift run selfcheck visual <folder>`
 
 ---

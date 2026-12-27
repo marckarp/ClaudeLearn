@@ -1,3 +1,4 @@
+import ScreenCaptureKit
 import WebKit
 import AVFoundation
 // Headless checks: no network, Keychain, microphone or sound.
@@ -800,6 +801,71 @@ final class FakeVoice: LocalVoice, @unchecked Sendable {
     making.close()
 }
 
+/// Takes the pictures in the README, from the real window showing the demo.
+@MainActor func screenshots() async throws {
+    print("Screenshots")
+    let out = URL(fileURLWithPath: CommandLine.arguments[2])
+    let store = LessonStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    let demo = Demo.lesson(); store.add(demo)
+    var parser = LessonParser(), scenes: [LessonScene] = []
+    for case .scene(let scene) in parser.feed("""
+    <lesson title="Why the sky isn't violet"><scene><title>Three things decide the color</title>
+    <beat>Violet light scatters even more than blue, so you'd expect a violet sky.</beat>
+    <beat>But sunlight carries less violet to begin with.</beat>
+    <beat>And your eyes are much less sensitive to violet, so the mix looks blue.</beat>
+    <visual><svg viewBox="0 0 1280 720">
+    <text x="640" y="100" font-size="44" font-weight="700" text-anchor="middle">Why blue wins over violet</text>
+    <g font-size="32"><text x="110" y="255">Scatters in air</text><text data-beat="2" x="110" y="415">In sunlight</text><text data-beat="3" x="110" y="575">Eyes notice it</text></g>
+    <g><rect x="440" y="205" width="700" height="30" rx="15" style="fill:var(--violet, #b48cff)"/><rect x="440" y="250" width="470" height="30" rx="15" style="fill:var(--blue)"/></g>
+    <g data-beat="2"><rect x="440" y="365" width="440" height="30" rx="15" style="fill:var(--violet, #b48cff)"/><rect x="440" y="410" width="640" height="30" rx="15" style="fill:var(--blue)"/></g>
+    <g data-beat="3"><rect x="440" y="525" width="90" height="30" rx="15" style="fill:var(--violet, #b48cff)"/><rect x="440" y="570" width="420" height="30" rx="15" style="fill:var(--blue)"/></g>
+    <g font-size="26"><circle cx="500" cy="670" r="10" style="fill:var(--violet, #b48cff)"/><text x="522" y="679">Violet</text><circle cx="680" cy="670" r="10" style="fill:var(--blue)"/><text x="702" y="679">Blue</text></g>
+    </svg></visual></scene></lesson>
+    """) { scenes.append(scene) }
+    let ask = "If violet scatters even more, why isn't the sky violet?"
+    let next = Lesson(title: "Why the sky isn't violet", question: ask, branch: Branch(parentID: demo.id, scene: 1, beat: 3), scenes: scenes, isComplete: true)
+    store.add(next)
+    let voice = FakeNarrator()
+    let app = AppModel(store: store, narrator: voice, key: "sk-fake"), player = app.player!
+    let deck = TerminalDeck(standIn: "sleep 60")
+    UserDefaults.standard.set("script", forKey: "sideTab")
+    UserDefaults.standard.set(1.0, forKey: "speed")
+    UserDefaults.standard.set(false, forKey: "showClaude")
+    let host = NSHostingController(rootView: RootView(app: app, store: store, player: player, terminals: deck).frame(minWidth: PanelRoom.window, minHeight: 640))
+    let window = NSWindow(contentViewController: host)
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.styleMask = [.titled, .resizable, .closable, .miniaturizable, .fullSizeContentView]
+    window.orderFrontRegardless()
+    defer { window.orderOut(nil) }
+    func shot(_ name: String, _ width: Double, _ height: Double) async throws {
+        window.setFrame(NSRect(x: 40, y: 60, width: width, height: height), display: true)
+        await settle(1800)
+        // Only this program's own windows, which needs no permission.
+        let content = try await SCShareableContent.currentProcess
+        guard let mine = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else { check(false, "finds its window"); return }
+        let config = SCStreamConfiguration()
+        config.width = Int(width * 2); config.height = Int(height * 2); config.showsCursor = false; config.ignoreShadowsSingleWindow = true
+        let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: mine), configuration: config)
+        try png(NSBitmapImageRep(cgImage: image), out.appendingPathComponent(name + ".png"))
+        check(true, name)
+    }
+    window.title = "ClaudeLearn"
+    try await shot("ask", 1120, 700)
+    player.open(demo.id); await settle(900)
+    player.seek(scene: 1); await settle(400)
+    for _ in 0..<3 { player.stepSentence(1); await settle(500) }
+    voice.onWord?((player.caption as NSString).range(of: "blue"))
+    UserDefaults.standard.set(true, forKey: "showClaude")
+    try await shot("app", 1500, 860)
+    UserDefaults.standard.set(false, forKey: "showClaude")
+    player.pause()
+    try await shot("pause", 1120, 860)
+    player.open(next.id); await settle(900)
+    for _ in 0..<2 { player.stepSentence(1); await settle(500) }
+    voice.onWord?((player.caption as NSString).range(of: "eyes"))
+    try await shot("follow-up", 1120, 860)
+}
+
 @MainActor func shoot<V: View>(_ view: V, _ url: URL) async throws {
     let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820), styleMask: [.titled], backing: .buffered, defer: false)
@@ -823,6 +889,7 @@ Task { @MainActor in
         case "sidebar": try await sidebar()
         case "timeline": try await timeline()
         case "fit": try await fit()
+        case "screenshots": try await screenshots()
         case "window": try await fullWindow()
         case "terminal": try await terminalWindow()
         case "preview": try await preview()
