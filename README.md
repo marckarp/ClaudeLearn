@@ -1,8 +1,12 @@
 <p align="center"><img src="assets/icon.png" width="128" alt="ClaudeLearn icon"></p>
 
-# ClaudeLearn
+<h1 align="center">ClaudeLearn</h1>
 
-**Learn anything with short, animated videos you can interrupt.**
+<p align="center"><b>Learn anything with short, animated videos you can interrupt.</b></p>
+
+<p align="center"><a href="https://github.com/marckarp/ClaudeLearn/releases/latest/download/ClaudeLearn.dmg"><img src="assets/download.svg" width="300" alt="Download ClaudeLearn for Mac"></a></p>
+
+<p align="center">Free · Apple chip (M1 or newer) · macOS 15 or later · <a href="#get-started">How to install</a></p>
 
 ClaudeLearn is a Mac app. Type a question and Claude makes a narrated, animated video that explains it. When something
 doesn't make sense, pause and ask. You get a new video about just that part, then go back to where you were.
@@ -11,12 +15,10 @@ doesn't make sense, pause and ask. You get a new video about just that part, the
 
 ## Get started
 
-**[Download ClaudeLearn for Mac](https://github.com/marckarp/ClaudeLearn/releases/latest/download/ClaudeLearn.dmg)**
-(Apple chip, macOS 15 or later)
-
-1. Open the DMG and drag **ClaudeLearn** into **Applications**.
-2. Open it. Your Mac blocks it the first time, because the app isn't registered with Apple.
-3. Go to **System Settings → Privacy & Security**, click **Open Anyway**, then open it again.
+1. **[Download ClaudeLearn.dmg](https://github.com/marckarp/ClaudeLearn/releases/latest/download/ClaudeLearn.dmg)**.
+2. Open the DMG and drag **ClaudeLearn** into **Applications**.
+3. Open it. Your Mac blocks it the first time, because the app isn't registered with Apple.
+4. Go to **System Settings → Privacy & Security**, click **Open Anyway**, then open it again.
 
 Try the built-in demo without a key. To make your own videos, paste an [Anthropic API key](https://platform.claude.com/settings/keys) on the home
 screen. Press **⌘,** and click **Test key and model** to check it.
