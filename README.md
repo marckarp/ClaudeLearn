@@ -121,6 +121,11 @@ Other commands:
 - Retake these pictures: `swift run selfcheck screenshots assets`
 - Run the checks: `swift run selfcheck logic`, `swift run selfcheck online` and `swift run selfcheck visual <folder>`
 
+## Feedback
+
+This is an early version. Tell me what you asked, whether the video helped and where you got stuck by
+[opening an issue](https://github.com/marckarp/ClaudeLearn/issues/new).
+
 ## Credits
 
 The voice runs on [FluidAudio](https://github.com/FluidInference/FluidAudio) with
