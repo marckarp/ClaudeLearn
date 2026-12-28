@@ -31,7 +31,7 @@ final class AppModel: ObservableObject {
 
     private func makePlayer(_ narrator: Narrating) -> Player {
         Player(store: store, stage: StageController(), narrator: narrator, find: { [weak self] topic, note in
-            guard let key = await self?.key, !key.isEmpty else { return nil }
+            guard let key = self?.key, !key.isEmpty else { return nil }
             return try await Research.find(topic, key: key, note: note)
         }) { [weak self] request in
             guard let key = self?.key, !key.isEmpty else { throw ClaudeError.missingKey }

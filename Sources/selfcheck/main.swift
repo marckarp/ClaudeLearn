@@ -751,6 +751,37 @@ final class FakeLibrary: URLProtocol {
     check(topics.count == 3 && prompts.count == 6, "turning it off skips the lookup")
 }
 
+/// What the terminal shows on a Mac without Claude Code.
+@MainActor func missingClaude() async throws {
+    print("Without Claude Code")
+    func session(_ program: String) async -> TerminalSession {
+        let s = TerminalSession(window: "w", standIn: TerminalSession.command(program))
+        s.start()
+        for _ in 0..<40 where !s.needsClaude { await settle(50) }
+        return s
+    }
+    let found = await session("true")
+    check(!found.needsClaude, "says nothing when Claude Code is there")
+    found.stop()
+    let missing = await session("no-such-program-here")
+    check(missing.needsClaude, "notices that Claude Code is missing")
+    for width in [340.0, 700.0] {
+        let host = NSHostingView(rootView: TerminalPane(session: missing).frame(width: width, height: 560))
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 80, width: width, height: 560), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFrontRegardless()
+        await settle(500)
+        let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try png(rep, URL(fileURLWithPath: CommandLine.arguments[2]).appendingPathComponent("install-\(Int(width)).png"))
+        window.orderOut(nil)
+    }
+    missing.restart()
+    check(!missing.needsClaude, "Try again starts over")
+    for _ in 0..<40 where !missing.needsClaude { await settle(50) }
+    check(missing.needsClaude, "and still says so if it isn't there")
+}
+
 /// Real lookups, to check that Wikipedia and web pages still answer the way the app expects.
 @MainActor func online() async throws {
     print("Online")
@@ -1083,6 +1114,7 @@ Task { @MainActor in
         switch CommandLine.arguments.dropFirst().first {
         case "visual": try await visual()
         case "online": try await online()
+        case "missing": try await missingClaude()
         case "kokoro": try await kokoro()
         case "sidebar": try await sidebar()
         case "timeline": try await timeline()

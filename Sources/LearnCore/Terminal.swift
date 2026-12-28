@@ -154,10 +154,15 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
     when the user asks for a video.
     """
     /// `$LEARN_START` is `--session-id` for a new conversation and `--resume` to bring one back.
-    private static let command = """
-    export PATH="$LEARN_BIN:$PATH"; claude $LEARN_START "$LEARN_SESSION" --append-system-prompt "$LEARN_PROMPT" \
-    --allowedTools "Bash(learn-video *)"; exec "$LEARN_SHELL" -l -i
-    """
+    /// If Claude Code isn't on this Mac, it says so through the terminal's title, which nobody sees, and ends.
+    static func command(_ claude: String = "claude") -> String {
+        """
+        export PATH="$LEARN_BIN:$PATH"; command -v \(claude) >/dev/null 2>&1 || { printf '\\033]2;\(noClaude)\\007'; exit; }; \
+        \(claude) $LEARN_START "$LEARN_SESSION" --append-system-prompt "$LEARN_PROMPT" \
+        --allowedTools "Bash(learn-video *)"; exec "$LEARN_SHELL" -l -i
+        """
+    }
+    private nonisolated static let noClaude = "claudelearn-no-claude-code"
 
     /// A neutral dark, like the stage the videos play on.
     static let background = NSColor(white: 0.1, alpha: 1)
@@ -171,6 +176,7 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
     private let standIn: String?
     @Published private(set) var folder: URL
     @Published private(set) var ended = false
+    @Published private(set) var needsClaude = false
     @Published private(set) var view: LocalProcessTerminalView
     private var started = false
     /// Reachable from deinit, which may not touch the rest.
@@ -208,6 +214,7 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
         guard !started else { return }
         started = true
         ended = false
+        needsClaude = false
         if standIn == nil { RecentFolders.note(folder) }
         var env = ProcessInfo.processInfo.environment
         // Left over when ClaudeLearn itself was started from a Claude Code session.
@@ -225,7 +232,7 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
         view.processDelegate = self
         running.view = view
         // A login shell, because an app doesn't get the PATH your terminal has.
-        view.startProcess(executable: shell, args: standIn.map { ["-c", $0] } ?? ["-l", "-i", "-c", Self.command],
+        view.startProcess(executable: shell, args: standIn.map { ["-c", $0] } ?? ["-l", "-i", "-c", Self.command()],
                           environment: env.map { "\($0.key)=\($0.value)" }, currentDirectory: folder.path)
     }
 
@@ -279,7 +286,9 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
     }
 
     nonisolated func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
-    nonisolated func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
+    nonisolated func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
+        if title == Self.noClaude { Task { @MainActor in self.needsClaude = true } }
+    }
     nonisolated func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
     nonisolated func processTerminated(source: TerminalView, exitCode: Int32?) {
         Task { @MainActor in self.ended = true }
@@ -390,7 +399,21 @@ struct TerminalPane: View {
             TerminalHost(view: session.view).id(ObjectIdentifier(session.view))
                 .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
                 .overlay {
-                    if session.ended {
+                    if session.needsClaude {
+                        VStack(spacing: 12) {
+                            Image(systemName: "terminal").font(.system(size: 34)).foregroundStyle(.secondary)
+                            Text("Install Claude Code to use this").font(.title3.bold())
+                            Text("Claude Code runs here, so you can work on a project and ask for videos about it. Install it and sign in, then click Try again. You can make videos without it.")
+                                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            HStack {
+                                Link("How to install it", destination: URL(string: "https://code.claude.com/docs/en/setup")!)
+                                    .buttonStyle(.borderedProminent)
+                                Button("Try again") { session.restart() }
+                            }
+                        }
+                        .padding(24).frame(maxWidth: 420).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(nsColor: TerminalSession.background)).environment(\.colorScheme, .dark)
+                    } else if session.ended {
                         VStack(spacing: 10) {
                             Text("This session has ended.").foregroundStyle(.white)
                             Button("Start again") { session.restart() }.buttonStyle(.borderedProminent)
@@ -398,7 +421,7 @@ struct TerminalPane: View {
                         .padding(20).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
                     }
                 }
-            Label("Ask Claude to explain anything with a video", systemImage: "play.rectangle")
+            Label("Ask Claude to explain anything with a video", systemImage: "play.rectangle").opacity(session.needsClaude ? 0 : 1)
                 .font(.caption).foregroundStyle(Color(white: 0.6)).lineLimit(1)
                 .padding(.horizontal, 14).padding(.bottom, 9).frame(maxWidth: .infinity, alignment: .leading)
         }
