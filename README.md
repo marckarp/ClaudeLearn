@@ -121,6 +121,13 @@ Other commands:
 - Retake these pictures: `swift run selfcheck screenshots assets`
 - Run the checks: `swift run selfcheck logic`, `swift run selfcheck online` and `swift run selfcheck visual <folder>`
 
+## Credits
+
+The voice runs on [FluidAudio](https://github.com/FluidInference/FluidAudio) with
+[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), and the terminal is
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm). Their licenses are in
+[ThirdPartyLicenses.txt](ThirdPartyLicenses.txt), which is also inside the app.
+
 ---
 
 ClaudeLearn is an unofficial project. It is not made, endorsed or sponsored by Anthropic. Claude is a trademark of

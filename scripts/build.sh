@@ -7,6 +7,7 @@ APP=dist/ClaudeLearn.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp assets/AppIcon.icns "$APP/Contents/Resources/"
+cp ThirdPartyLicenses.txt "$APP/Contents/Resources/"
 cp "$(swift build -c release --show-bin-path)/Learn" "$APP/Contents/MacOS/ClaudeLearn"
 # The compiler leaves this folder's path, and so your username, in the program. Blank it out, keeping the length.
 HERE="$PWD" LC_ALL=C perl -pi -e 's{\Q$ENV{HERE}\E}{"/" . "x" x (length($ENV{HERE}) - 1)}ge' "$APP/Contents/MacOS/ClaudeLearn"
