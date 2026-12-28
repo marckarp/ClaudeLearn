@@ -158,6 +158,14 @@ struct ActivityPanel: View {
         ForEach(Array(lesson.scenes.enumerated()), id: \.element.id) { i, scene in
             script("\(i + 1). \(scene.title)", scene.beats)
         }
+        if let sources = lesson.sources, !sources.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Sources").fontWeight(.semibold)
+                ForEach(sources, id: \.url) { source in
+                    if let url = source.link { Link(source.title, destination: url).lineLimit(1) }
+                }
+            }.font(.callout)
+        }
         if let a, a.ended == nil {
             let p = a.preview
             if !p.title.isEmpty || !p.beats.isEmpty { script("\(lesson.scenes.count + 1). \(p.title)", p.beats) }

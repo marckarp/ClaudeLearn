@@ -34,6 +34,7 @@ final class Player: ObservableObject {
     let stage: StageController
     private let narrator: Narrating
     private let generate: Generator
+    private let find: Research.Finder?
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var gap: Task<Void, Never>?
     /// Where each video was left, so switching between them keeps your place.
@@ -41,12 +42,13 @@ final class Player: ObservableObject {
     private let sceneGap: Duration
 
     init(store: LessonStore, stage: StageController, narrator: Narrating,
-         sceneGap: Duration = .milliseconds(600), generate: @escaping Generator) {
+         sceneGap: Duration = .milliseconds(600), find: Research.Finder? = nil, generate: @escaping Generator) {
         self.store = store
         self.stage = stage
         self.narrator = narrator
         self.sceneGap = sceneGap
         self.generate = generate
+        self.find = find
         narrator.onWord = { [weak self] in if self?.word != $0 { self?.word = $0 } }
         narrator.onNotice = { [weak self] in if self?.notice != $0 { self?.notice = $0 } }
     }
@@ -74,7 +76,10 @@ final class Player: ObservableObject {
         lesson.session = session
         lesson.folder = folder
         store.add(lesson)
-        run(lesson.id, Prompts.lesson(question, context: context, short: short))
+        // Claude Code has already done the looking for videos it asks for.
+        run(lesson.id, topic: context.isEmpty && session == nil ? question : nil) {
+            Prompts.lesson(question, context: context, notes: $0, short: short)
+        }
         open(lesson.id)
     }
 
@@ -106,7 +111,7 @@ final class Player: ObservableObject {
                            branch: Branch(parentID: lesson.id, scene: frame.scene, beat: frame.beat))
         store.add(child)
         stack.append(Frame(lessonID: child.id))
-        run(child.id, Prompts.followUp(question, path: path))
+        run(child.id, topic: topic(question, path)) { Prompts.followUp(question, path: path, notes: $0) }
         speak()
     }
 
@@ -116,20 +121,50 @@ final class Player: ObservableObject {
         let path = stack.dropLast().compactMap { f in store[f.lessonID].map { (lesson: $0, scene: f.scene, beat: f.beat) } }
         store.update(lesson.id) { $0.scenes = [] }
         stack[stack.count - 1] = Frame(lessonID: frame.lessonID)
-        run(lesson.id, path.isEmpty ? Prompts.lesson(lesson.question, context: lesson.context ?? "", short: lesson.short ?? false)
-            : Prompts.followUp(lesson.question, path: path))
+        if path.isEmpty {
+            run(lesson.id, topic: lesson.context == nil && lesson.session == nil ? lesson.question : nil) {
+                Prompts.lesson(lesson.question, context: lesson.context ?? "", notes: $0, short: lesson.short ?? false)
+            }
+        } else {
+            run(lesson.id, topic: topic(lesson.question, path)) { Prompts.followUp(lesson.question, path: path, notes: $0) }
+        }
         speak()
     }
 
-    private func run(_ id: UUID, _ request: GenerationRequest) {
+    /// What to look up for a follow-up. Nothing if it's about the viewer's own work, which stays out of web searches.
+    private func topic(_ question: String, _ path: [(lesson: Lesson, scene: Int, beat: Int)]) -> String? {
+        guard let first = path.first?.lesson, !path.contains(where: { $0.lesson.context != nil || $0.lesson.session != nil }) else { return nil }
+        let last = path.last.map { $0.lesson.scenes.indices.contains($0.scene) ? $0.lesson.scenes[$0.scene].beats.joined(separator: " ") : "" } ?? ""
+        return "\(question)\n\nThis is a follow-up question about a video on: \(first.question)\nThe viewer had just heard: \(last)"
+    }
+
+    /// Looks things up if there's a `topic` and that's turned on, then makes the video.
+    private func run(_ id: UUID, topic: String?, _ request: @escaping (String) -> GenerationRequest) {
         errors[id] = nil
         generating.insert(id)
         log.begin(id)
         tasks[id]?.cancel()
-        tasks[id] = Task { [weak self, generate] in
+        let find = Research.isOn ? find : nil, saved = store[id]?.notes
+        tasks[id] = Task { [weak self, generate, log] in
             var parser = LessonParser()
             do {
-                for try await event in try generate(request) {
+                var notes = saved ?? ""
+                if saved == nil, let topic, let find {
+                    log.step(id, "Checking what to look up")
+                    do {
+                        let found = try await find(topic) { text in Task { @MainActor in log.step(id, text) } }
+                        try Task.checkCancellation()
+                        if let found {
+                            notes = found.notes
+                            self?.store.update(id) { $0.notes = found.notes; $0.sources = found.sources }
+                        }
+                        log.step(id, found == nil ? "Nothing needed looking up" : "Finished looking things up")
+                    } catch {
+                        if Task.isCancelled { return }
+                        log.step(id, "Couldn't look things up. Using what Claude knows")
+                    }
+                }
+                for try await event in try generate(request(notes)) {
                     guard let self, !Task.isCancelled else { return }
                     self.log.receive(event, for: id)
                     guard case .text(let text) = event else { continue }

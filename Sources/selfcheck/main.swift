@@ -83,6 +83,7 @@ func settle(_ ms: Int = 60) async { try? await Task.sleep(for: .milliseconds(ms)
     defer { UserDefaults.standard.set(oldServer, forKey: Server.setting) }
     UserDefaults.standard.set("https://claude.example.com", forKey: Server.setting)
     try await fakeServer()
+    try await research()
     try await sections()
     print("Playback and follow-ups")
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("learn-check-\(UUID().uuidString)")
@@ -652,6 +653,119 @@ final class FakeServer: URLProtocol {
     catch { check(error.localizedDescription.contains("not allowed to use bad-model") && !error.localizedDescription.contains("secret1"), "the key test reports a refused model and hides the key") }
 }
 
+/// Plays a server without web search, and Wikipedia, to test looking things up.
+final class FakeLibrary: URLProtocol {
+    static var bodies: [String] = [], agents: Set<String> = [], needed = true
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        var body = Data()
+        if let s = request.httpBodyStream {
+            s.open()
+            var buffer = [UInt8](repeating: 0, count: 65536)
+            while true { let n = s.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; body.append(contentsOf: buffer[..<n]) }
+        }
+        let sent = String(decoding: body, as: UTF8.self), url = request.url!
+        var status = 200, reply = ""
+        if url.host()!.hasSuffix("wikipedia.org") {
+            Self.agents.insert(request.value(forHTTPHeaderField: "User-Agent") ?? "")
+            reply = url.query()!.contains("list=search")
+                ? #"{"query":{"search":[{"title":"C++","snippet":"<span>C++<\/span> &amp; more"}]}}"#
+                : #"{"query":{"pages":[{"title":"C++","extract":"C++26 is current.","fullurl":"https://en.wikipedia.org/wiki/C%2B%2B"}]}}"#
+        } else if url.path == "/v1/models" {
+            reply = #"{"data":[{"id":"example/claude-opus-5"}]}"#
+        } else {
+            Self.bodies.append(sent)
+            func call(_ n: Int, _ tool: String, _ input: String) -> String {
+                #"{"stop_reason":"tool_use","content":[{"type":"thinking","thinking":"","signature":"sig\#(n)"},{"type":"tool_use","id":"t\#(n)","name":"\#(tool)","input":\#(input)}]}"#
+            }
+            if sent.contains("web_search_20250305") || sent.contains("output_config") { status = 400; reply = #"{"error":{"message":"unsupported"}}"# }
+            else if !Self.needed { reply = #"{"stop_reason":"end_turn","content":[{"type":"text","text":"NONE"}]}"# }
+            else if !sent.contains("t1") { reply = call(1, "search_wikipedia", #"{"query":"C++ version"}"#) }
+            else if !sent.contains("t2") { reply = call(2, "read_wikipedia", #"{"title":"C++","language":"../x"}"#) }
+            else { reply = #"{"stop_reason":"end_turn","content":[{"type":"text","text":"<notes>C++26 is current.</notes>"}]}"# }
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(reply.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@MainActor func research() async throws {
+    print("Looking things up")
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [FakeLibrary.self]
+    Claude.session = URLSession(configuration: config)
+    defer { Claude.session = .shared }
+    var steps: [String] = []
+    let found = try await Research.find("What's new in C++?", key: "sk-fake") { steps.append($0) }
+    check(found == Findings(notes: "C++26 is current.", sources: [Source(title: "C++ (Wikipedia)", url: "https://en.wikipedia.org/wiki/C%2B%2B")]),
+          "another server gets its facts and sources from Wikipedia")
+    check(steps == ["Searching Wikipedia: C++ version", "Reading Wikipedia: C++"], "each lookup is shown")
+    check(FakeLibrary.bodies.last?.contains("sig1") == true && FakeLibrary.bodies.last?.contains("sig2") == true, "earlier replies go back unchanged")
+    check(FakeLibrary.bodies.last?.contains("C++ & more") == true, "search results are plain text")
+    check(FakeLibrary.agents == ["ClaudeLearn/0.2 (macOS app)"], "Wikipedia is told only the app's name")
+    FakeLibrary.needed = false
+    let none = try await Research.find("Why is the sky blue?", key: "sk-fake") { _ in }
+    check(none == nil, "Claude can decide nothing needs looking up")
+    FakeLibrary.needed = true
+
+    check(Claude.label("aws/example/bedrock-claude-opus-5-5") == "Opus 5.5" && Claude.label("claude-haiku-4-5-20251001") == "Haiku 4.5"
+          && Claude.label("claude-sonnet-5") == "Sonnet 5" && Claude.label("other") == "other", "model names are short")
+    check(Source(title: "x", url: "file:///etc/hosts").link == nil, "only web addresses become links")
+
+    check(!PublicPage.isPublic(v4: 0x0A000001) && !PublicPage.isPublic(v4: 0xAC100001) && !PublicPage.isPublic(v4: 0xA9FEA9FE) && PublicPage.isPublic(v4: 0x08080808),
+          "tells private addresses from public ones")
+    check(PublicPage.plain("<head><title>t</title></head><script>x<1</script><p>A &amp; <b>B</b></p><p>C</p>") == "A & B\nC", "turns a page into plain text")
+    let old = UserDefaults.standard.object(forKey: Research.setting)
+    defer { UserDefaults.standard.set(old, forKey: Research.setting) }
+    UserDefaults.standard.set(true, forKey: Research.setting)
+    var topics: [String] = [], prompts: [String] = [], fail = false
+    let store = LessonStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    let player = Player(store: store, stage: StageController(), narrator: FakeNarrator(), find: { topic, _ in
+        topics.append(topic)
+        if fail { throw URLError(.notConnectedToInternet) }
+        return Findings(notes: "FACT \(topics.count)", sources: [Source(title: "S", url: "https://example.com")])
+    }) { request in
+        prompts.append(request.prompt)
+        return AsyncThrowingStream {
+            $0.yield(.text("<lesson title=\"T\"><scene><title>A</title><beat>One.</beat><visual><svg></svg></visual></scene></lesson>")); $0.finish()
+        }
+    }
+    func made(_ n: Int) async { for _ in 0..<200 where prompts.count < n || !player.generating.isEmpty { try? await Task.sleep(for: .milliseconds(10)) } }
+    player.create("Newest C++?"); await made(1)
+    check(prompts.last?.contains("FACT 1") == true && player.lesson?.sources?.count == 1, "a video is built from what was looked up")
+    player.ask("And before that?"); await made(2)
+    check(topics.last?.contains("Newest C++?") == true && prompts.last?.contains("FACT 1") == true && prompts.last?.contains("FACT 2") == true,
+          "a follow-up looks things up and keeps the first video's facts")
+    player.create("How does it work?", context: "SECRET PLAN", session: "s"); await made(3)
+    player.ask("Which part?"); await made(4)
+    check(topics.count == 2, "videos about your own work never go to a search")
+    check(prompts.last?.contains("SECRET PLAN") == true, "a follow-up gets Claude Code's original notes")
+    fail = true
+    player.create("Offline?"); await made(5)
+    check(topics.count == 3 && player.lesson?.isComplete == true, "a failed lookup still makes the video")
+    UserDefaults.standard.set(false, forKey: Research.setting)
+    player.create("Off?"); await made(6)
+    check(topics.count == 3 && prompts.count == 6, "turning it off skips the lookup")
+}
+
+/// Real lookups, to check that Wikipedia and web pages still answer the way the app expects.
+@MainActor func online() async throws {
+    print("Online")
+    let (hits, _) = try await Wikipedia.run("search_wikipedia", ["query": "C++ programming language"]) { _ in }
+    check(hits.contains("C++") && !hits.contains("<span"), "finds articles")
+    let (text, source) = try await Wikipedia.run("read_wikipedia", ["title": "C++"]) { _ in }
+    check(text.count > 2000 && source?.url == "https://en.wikipedia.org/wiki/C%2B%2B", "reads an article")
+    let (page, from) = try await PublicPage.read("https://www.swift.org/about/") { _ in }
+    check(page.count > 500 && !page.contains("<div") && from.title.contains("Swift"), "opens a web page (\(from.title))")
+    for bad in ["http://example.com", "https://localhost/x", "https://127.0.0.1/", "https://10.0.0.1/", "https://[::1]/", "https://192.168.1.1/", "https://0x7f.1/", "file:///etc/hosts", "https://a@example.com/"] {
+        do { _ = try await PublicPage.read(bad) { _ in }; check(false, "refuses \(bad)") }
+        catch { check(error is PublicPage.Refused, "refuses \(bad)") }
+    }
+}
+
 /// A silent WAV, so nothing is audible.
 func silence(_ seconds: Double) -> Data {
     let n = UInt32(seconds * 8000) * 2
@@ -968,6 +1082,7 @@ Task { @MainActor in
     do {
         switch CommandLine.arguments.dropFirst().first {
         case "visual": try await visual()
+        case "online": try await online()
         case "kokoro": try await kokoro()
         case "sidebar": try await sidebar()
         case "timeline": try await timeline()

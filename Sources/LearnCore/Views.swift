@@ -6,6 +6,10 @@ import SwiftUI
 final class AppModel: ObservableObject {
     @Published private(set) var hasKey: Bool
     @Published private(set) var keyVersion = 0
+    /// Claude models the saved key can use, newest Opus first.
+    @Published private(set) var models: [String] = []
+    @Published private(set) var modelProblem: String?
+    private var modelsVersion: Int?
     private var key: String?
     let store: LessonStore
     /// The first window's player. Further windows get their own from `claimPlayer`.
@@ -26,7 +30,10 @@ final class AppModel: ObservableObject {
     }
 
     private func makePlayer(_ narrator: Narrating) -> Player {
-        Player(store: store, stage: StageController(), narrator: narrator) { [weak self] request in
+        Player(store: store, stage: StageController(), narrator: narrator, find: { [weak self] topic, note in
+            guard let key = await self?.key, !key.isEmpty else { return nil }
+            return try await Research.find(topic, key: key, note: note)
+        }) { [weak self] request in
             guard let key = self?.key, !key.isEmpty else { throw ClaudeError.missingKey }
             return Director.stream(request) { Claude.stream($0, key: key) }
         }
@@ -55,9 +62,17 @@ final class AppModel: ObservableObject {
         return try await Claude.test(key: key)
     }
 
-    func claudeModels() async throws -> [String] {
-        guard let key, !key.isEmpty else { return [] }
-        return try await Claude.models(key: key, server: Server.saved())
+    /// Fetches the model list once for each key. A failed try is repeated the next time a picker appears.
+    func loadModels() async {
+        guard let key, !key.isEmpty, modelsVersion != keyVersion else { return }
+        let version = keyVersion
+        modelsVersion = version
+        do {
+            let found = try await Claude.models(key: key, server: Server.saved())
+            if version == keyVersion { models = found; modelProblem = nil }
+        } catch {
+            if version == keyVersion { modelsVersion = nil; modelProblem = Task.isCancelled ? nil : error.localizedDescription }
+        }
     }
 
     /// Saves where Claude is reached and the key for it. An empty key keeps the saved one.
@@ -83,6 +98,8 @@ final class AppModel: ObservableObject {
     private func connectionChanged() {
         hasKey = key?.isEmpty == false
         UserDefaults.standard.removeObject(forKey: "claudeModel")
+        models = []
+        modelProblem = nil
         keyVersion += 1
     }
 
@@ -311,6 +328,7 @@ struct TerminalSide<Script: View>: View {
 struct HomeView: View {
     @ObservedObject var app: AppModel
     let player: Player
+    @AppStorage(Research.setting) private var lookUp = true
     @State private var question = ""
     @FocusState private var focused: Bool
 
@@ -330,7 +348,15 @@ struct HomeView: View {
             }
             .padding(14)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
-            if !app.hasKey { ConnectForm(app: app) }
+            if app.hasKey {
+                HStack(spacing: 20) {
+                    ModelPicker(app: app).fixedSize()
+                    Toggle("Look things up", isOn: $lookUp)
+                        .help("Claude checks facts online first when it needs to. Videos can take longer to start.")
+                }
+            } else {
+                ConnectForm(app: app)
+            }
             Button("Watch the demo: \(Demo.question)", systemImage: "play.circle") { app.playDemo(in: player) }
                 .buttonStyle(.link)
         }
@@ -588,6 +614,29 @@ struct AskBar: View {
 }
 
 /// Checks the saved key and chosen model with one tiny request. Starts afresh when either changes.
+/// Chooses the Claude model for new videos and follow-ups.
+struct ModelPicker: View {
+    @ObservedObject var app: AppModel
+    @AppStorage("claudeModel") private var model = ""
+
+    private var automatic: String? { (try? Server.saved())?.isAnthropic == true ? Claude.model : app.models.first }
+    private var choices: [String] { model.isEmpty || app.models.contains(model) ? app.models : [model] + app.models }
+
+    /// Two versions of the same model are told apart by their full names.
+    private func name(_ id: String) -> String {
+        let label = Claude.label(id)
+        return choices.filter { Claude.label($0) == label }.count > 1 ? "\(label) (\(id))" : label
+    }
+
+    var body: some View {
+        Picker("Claude model", selection: $model) {
+            Text(automatic.map { "Automatic (\(Claude.label($0)))" } ?? "Automatic").tag("")
+            ForEach(choices, id: \.self) { Text(name($0)).tag($0) }
+        }
+        .task(id: app.keyVersion) { await app.loadModels() }
+    }
+}
+
 private struct KeyTest: View {
     let app: AppModel
     @State private var testing = false
@@ -620,21 +669,18 @@ struct SettingsView: View {
     @AppStorage("kokoroVoice") private var kokoroVoice = "af_heart"
     @AppStorage("voiceID") private var voiceID = ""
     @AppStorage("claudeModel") private var model = ""
-    @State private var claudeModels: [String] = []
-    @State private var keyProblem: String?
+    @AppStorage(Research.setting) private var lookUp = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             ConnectForm(app: app)
             if app.hasKey { saved { app.removeKey() } }
-            if !claudeModels.isEmpty {
-                Picker("Claude model", selection: $model) {
-                    Text("Automatic (\((try? Server.saved())?.isAnthropic == true ? Claude.model : claudeModels[0]))").tag("")
-                    ForEach(claudeModels, id: \.self) { Text($0).tag($0) }
-                }
-            }
+            if app.hasKey { ModelPicker(app: app) }
             if app.hasKey { KeyTest(app: app).id("\(app.keyVersion) \(model)") }
-            if let keyProblem { Text(keyProblem).font(.callout).foregroundStyle(.orange) }
+            if let problem = app.modelProblem { Text(problem).font(.callout).foregroundStyle(.orange) }
+            Toggle("Look things up before making a video", isOn: $lookUp)
+            Text("Only when it needs to. With an Anthropic key Claude searches the web. With another server it searches Wikipedia and opens web pages.")
+                .font(.callout).foregroundStyle(.secondary)
             Divider()
             Picker("Speak with", selection: $engine) {
                 Text("Kokoro (free, on this Mac)").tag(VoiceEngine.kokoro)
@@ -655,11 +701,6 @@ struct SettingsView: View {
             }
         }
         .padding(24).frame(width: 560)
-        .task(id: app.keyVersion) {
-            keyProblem = nil
-            claudeModels = []
-            do { claudeModels = try await app.claudeModels() } catch { keyProblem = error.localizedDescription }
-        }
     }
 
     private func saved(remove: @escaping () -> Void) -> some View {

@@ -25,6 +25,9 @@ struct Lesson: Codable, Identifiable, Equatable {
     var isComplete = false
     /// Source material sent with the question from the terminal, kept so "Try again" can reuse it.
     var context: String?
+    /// What Claude looked up before making this video, and where.
+    var notes: String?
+    var sources: [Source]?
     /// Asked for as a single scene.
     var short: Bool?
     /// The Claude Code conversation that asked for this video, and the folder it ran in.

@@ -133,7 +133,7 @@ enum Claude {
     }
 
     /// The model picked in Settings. Otherwise Anthropic's default, or the newest Opus another server offers.
-    private static func chosenModel(key: String, server: Server) async throws -> String {
+    static func chosenModel(key: String, server: Server) async throws -> String {
         if let chosen = UserDefaults.standard.string(forKey: "claudeModel"), !chosen.isEmpty { return chosen }
         if server.isAnthropic { return model }
         guard let best = try await models(key: key, server: server).first else {
@@ -196,6 +196,29 @@ enum Claude {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// Sends a request that isn't streamed and returns the whole reply.
+    static func send(_ body: [String: Any], key: String, server: Server) async throws -> [String: Any] {
+        var r = URLRequest(url: URL(string: server.base + "/v1/messages")!)
+        r.httpMethod = "POST"
+        r.timeoutInterval = 180
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try server.sign(&r, key: key)
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: r)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard status == 200, let json else {
+            throw ClaudeError.api(status, describe((json?["error"] as? [String: Any])?["message"] as? String, status: status, host: r.url?.host(), key: key))
+        }
+        return json
+    }
+
+    /// "Opus 5.5" for "example/claude-opus-5-5". Anything unfamiliar is shown as it is.
+    static func label(_ id: String) -> String {
+        guard let m = id.firstMatch(of: #/(opus|sonnet|haiku|fable|mythos)-(\d{1,2})(?:-(\d{1,2})(?!\d))?(?!\d)/#) else { return id }
+        return "\(m.1.capitalized) \(m.2)" + (m.3.map { ".\($0)" } ?? "")
     }
 
     /// Sends one tiny question to check the key and model. Returns the service and the model that answered.

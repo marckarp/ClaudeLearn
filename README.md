@@ -65,11 +65,21 @@ to your conversation. You can pause it and ask follow-ups like any other video.
 
 ## Models
 
-Videos are made with **Claude Opus 5.6** when you use an Anthropic key. You can pick another Claude model in Settings.
+Videos are made with **Claude Opus 5.6** when you use an Anthropic key. You can pick another Claude model on the home screen
+or in Settings.
 
 **Using another server?** If your company or another service gives you access to Claude, enter its address along with your
 key. It needs to support Anthropic's Messages API (`/v1/messages`) and accept the key as a bearer token. The app then picks
 the newest Claude Opus on offer, or the model you choose.
+
+## Looking things up
+
+When a question needs current or exact facts, Claude checks them before making the video. The sources are listed in the
+script beside it. With an Anthropic key, Claude searches the web, which Anthropic charges a little extra for. With another
+server, it searches Wikipedia and opens public web pages.
+
+Turn off **Look things up** on the home screen for a faster start. Videos about your Claude Code work never trigger a
+search, because Claude Code has already gathered the facts.
 
 ## Voices
 
@@ -81,6 +91,7 @@ to a built-in Mac voice in Settings. Other languages use the Mac voice.
 - Your key is stored in your Mac's Keychain.
 - Videos are saved on your Mac, in `~/Library/Application Support/Learn`.
 - Your questions go to Anthropic, or to the server you entered. Speech is made on your Mac.
+- When Claude looks something up, search words based on your question go to a search service, Wikipedia or the sites it opens.
 
 ## Shortcuts
 
@@ -108,7 +119,7 @@ Other commands:
 
 - Make a DMG to share: `./scripts/make-dmg.sh`
 - Retake these pictures: `swift run selfcheck screenshots assets`
-- Run the checks: `swift run selfcheck logic` and `swift run selfcheck visual <folder>`
+- Run the checks: `swift run selfcheck logic`, `swift run selfcheck online` and `swift run selfcheck visual <folder>`
 
 ---
 
